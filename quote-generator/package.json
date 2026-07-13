@@ -1,0 +1,27 @@
+{
+  "name": "quote-generator-engine",
+  "version": "1.0.0",
+  "description": "A tiny, zero-dependency quote generation engine with weighted selection, filtering, a REST API, a web UI and a CLI.",
+  "type": "module",
+  "main": "src/engine.js",
+  "bin": {
+    "quote": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "cli": "node src/cli.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "quotes",
+    "generator",
+    "engine",
+    "weighted-random",
+    "cli",
+    "rest-api"
+  ],
+  "license": "MIT"
+}

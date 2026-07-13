@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quote Generator Engine</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --bg-soft: #1e293b;
+        --card: #1e293b;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --accent-2: #818cf8;
+        --border: #334155;
+        --radius: 16px;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #f8fafc;
+          --bg-soft: #eef2f7;
+          --card: #ffffff;
+          --text: #0f172a;
+          --muted: #475569;
+          --accent: #0284c7;
+          --accent-2: #4f46e5;
+          --border: #e2e8f0;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        background: radial-gradient(1200px 600px at 50% -10%, var(--bg-soft), var(--bg));
+        color: var(--text);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 2rem 1rem 3rem;
+      }
+      header { text-align: center; margin-bottom: 1.75rem; }
+      h1 {
+        font-size: clamp(1.5rem, 4vw, 2.25rem);
+        margin: 0 0 0.25rem;
+        background: linear-gradient(90deg, var(--accent), var(--accent-2));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      header p { color: var(--muted); margin: 0; }
+      main { width: 100%; max-width: 640px; }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-bottom: 1.25rem;
+      }
+      select, button {
+        font: inherit;
+        color: var(--text);
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 0.55rem 0.85rem;
+        cursor: pointer;
+      }
+      select { flex: 1 1 40%; }
+      button.primary {
+        flex: 1 1 100%;
+        background: linear-gradient(90deg, var(--accent), var(--accent-2));
+        color: #06121f;
+        font-weight: 700;
+        border: none;
+      }
+      button:active { transform: translateY(1px); }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 2rem 1.75rem;
+        min-height: 180px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.6);
+        transition: opacity 0.2s ease;
+      }
+      .card.loading { opacity: 0.4; }
+      blockquote {
+        margin: 0;
+        font-size: clamp(1.1rem, 2.5vw, 1.4rem);
+        line-height: 1.5;
+      }
+      blockquote::before { content: "\201C"; color: var(--accent); }
+      blockquote::after { content: "\201D"; color: var(--accent); }
+      .attribution { margin-top: 1rem; color: var(--muted); font-weight: 600; }
+      .tags { margin-top: 0.9rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+      .tag {
+        font-size: 0.75rem;
+        color: var(--accent);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0.15rem 0.6rem;
+      }
+      .footer-actions {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 1rem;
+        justify-content: flex-end;
+      }
+      .footer-actions button { flex: 0 0 auto; font-size: 0.85rem; }
+      .stats { margin-top: 1.5rem; color: var(--muted); font-size: 0.85rem; text-align: center; }
+      .toast {
+        position: fixed;
+        bottom: 1.25rem;
+        left: 50%;
+        transform: translateX(-50%) translateY(200%);
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 0.6rem 1rem;
+        transition: transform 0.25s ease;
+      }
+      .toast.show { transform: translateX(-50%) translateY(0); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Quote Generator Engine</h1>
+      <p>Weighted, filterable, no-repeat quotes served from a tiny engine.</p>
+    </header>
+
+    <main>
+      <div class="controls">
+        <select id="category" aria-label="Category"><option value="">All categories</option></select>
+        <select id="author" aria-label="Author"><option value="">All authors</option></select>
+        <button class="primary" id="generate">✦ New quote</button>
+      </div>
+
+      <section class="card" id="card" aria-live="polite">
+        <blockquote id="text">Press “New quote” to begin.</blockquote>
+        <div class="attribution" id="author-line"></div>
+        <div class="tags" id="tags"></div>
+        <div class="footer-actions">
+          <button id="copy" title="Copy to clipboard">Copy</button>
+        </div>
+      </section>
+
+      <p class="stats" id="stats"></p>
+    </main>
+
+    <div class="toast" id="toast">Copied!</div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const state = { current: null };
+
+      async function api(path) {
+        const res = await fetch(path);
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+        return res.json();
+      }
+
+      function buildQuery() {
+        const params = new URLSearchParams();
+        const category = $('category').value;
+        const author = $('author').value;
+        if (category) params.set('category', category);
+        if (author) params.set('author', author);
+        const qs = params.toString();
+        return qs ? `?${qs}` : '';
+      }
+
+      async function loadMeta() {
+        const meta = await api('/api/meta');
+        for (const c of meta.categories) $('category').append(new Option(c, c));
+        for (const a of meta.authors) $('author').append(new Option(a, a));
+        const stats = await api('/api/stats');
+        $('stats').textContent =
+          `${stats.total} quotes · ${meta.categories.length} categories · ${meta.authors.length} authors`;
+      }
+
+      function render(q) {
+        state.current = q;
+        $('text').textContent = q.text;
+        $('author-line').textContent = `— ${q.author} · ${q.category}`;
+        $('tags').innerHTML = '';
+        for (const t of q.tags) {
+          const el = document.createElement('span');
+          el.className = 'tag';
+          el.textContent = '#' + t;
+          $('tags').append(el);
+        }
+      }
+
+      async function generate() {
+        const card = $('card');
+        card.classList.add('loading');
+        try {
+          render(await api('/api/quote' + buildQuery()));
+        } catch (err) {
+          $('text').textContent = err.message;
+          $('author-line').textContent = '';
+          $('tags').innerHTML = '';
+        } finally {
+          card.classList.remove('loading');
+        }
+      }
+
+      function toast(msg) {
+        const t = $('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        setTimeout(() => t.classList.remove('show'), 1400);
+      }
+
+      async function copyCurrent() {
+        if (!state.current) return;
+        const { text, author } = state.current;
+        try {
+          await navigator.clipboard.writeText(`"${text}" — ${author}`);
+          toast('Copied!');
+        } catch {
+          toast('Copy failed');
+        }
+      }
+
+      $('generate').addEventListener('click', generate);
+      $('copy').addEventListener('click', copyCurrent);
+
+      loadMeta().then(generate).catch((err) => {
+        $('text').textContent = 'Failed to reach the engine: ' + err.message;
+      });
+    </script>
+  </body>
+</html>
